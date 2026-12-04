@@ -1,0 +1,63 @@
+/* House Planner design tokens. One source of truth for every artboard. */
+:root {
+  /* Type */
+  --font-display: 'Instrument Serif', Georgia, serif;
+  --font-ui: 'Geist', ui-sans-serif, sans-serif;
+  --font-mono: 'Geist Mono', ui-monospace, monospace;
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-md: 15px;
+  --text-lg: 17px;
+  --text-xl: 24px;
+  --text-2xl: 32px;
+
+  /* Colour: neutral surfaces + one accent (ink) */
+  --bg: #EDEDEB;
+  --surface: rgba(255, 255, 255, 0.78);
+  --surface-solid: #FFFFFF;
+  --field: #F1F1EF;
+  --line: rgba(20, 20, 22, 0.08);
+  --ink: #141416;          /* the one accent */
+  --on-ink: #FFFFFF;
+  --text-2: #4F4F55;       /* 8.0:1 on white */
+  --text-3: #66666C;       /* 5.7:1 on white */
+  --skeleton: #E3E3E1;
+
+  /* Shape, space, depth */
+  --radius: 16px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+  --space-8: 64px;
+  --blur: blur(24px) saturate(1.4);
+  --shadow: 0 1px 2px rgba(20, 20, 22, 0.05), 0 12px 32px rgba(20, 20, 22, 0.08);
+  --shadow-ink: 0 12px 28px rgba(20, 20, 22, 0.22);
+
+  /* Motion */
+  --dur: 180ms;
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+button, a, input {
+  font: inherit;
+  color: inherit;
+  transition: background-color var(--dur) var(--ease), color var(--dur) var(--ease),
+              box-shadow var(--dur) var(--ease), transform var(--dur) var(--ease);
+}
+button { cursor: pointer; }
+button:active, a:active { transform: scale(0.98); }
+button:focus-visible, a:focus-visible, input:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+input::placeholder { color: var(--text-3); }
+
+@keyframes hp-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.55; } }
+.hp-skeleton { animation: hp-pulse 1.4s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; animation: none !important; }
+}
