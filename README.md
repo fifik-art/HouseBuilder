@@ -3,10 +3,20 @@
 Plan, furnish and finish a house in 3D on your phone. Android first (Kotlin, Jetpack Compose,
 [SceneView](https://github.com/sceneview/sceneview) on Google Filament).
 
-This is the starter: one real 3D living room in the white "study model" look, which you can
-orbit, zoom and tap to select. Walls and furniture glow softly when selected and a sheet shows
-their name and size. The workspace header and mode bar match the designs; the other modes are
-designed and come next (see [docs/HANDOFF.md](docs/HANDOFF.md)).
+What works today:
+
+* **Your houses** → open a house (the menu button or Back returns).
+* **Build:** orbit, zoom and tap any wall or piece of furniture; it glows and a sheet shows its size.
+* **Furnish:** 2-, 3- and 4-seat presets or custom width and depth; the sofa resizes live in 3D.
+* **Finish:** eight wall paints and four floor finishes, applied live.
+* **Plumbing:** a bathroom with shower, toilet, vanity and bath; switch to the plumbing layer to
+  see hot and cold supply, drains and the soil stack.
+* **Electrics:** sockets, switches and pendants; **Night** turns the daylight off and the two
+  switches light the room with warm lamps.
+* **Sun:** real sun positions for Bratislava (48° N), summer or winter, hour by hour or
+  "play the day"; the shadows move through the room.
+
+See [docs/HANDOFF.md](docs/HANDOFF.md) for the full design and build plan.
 
 ## Run it in Android Studio
 
@@ -25,9 +35,11 @@ On an emulator, use a recent system image with hardware graphics (Filament needs
 ```
 app/src/main/java/app/housebuilder/
   MainActivity.kt          entry point
-  ui/build/BuildScreen.kt  the workspace: header, mode bar, selection sheet
+  ui/App.kt                Your houses ↔ workspace navigation
+  ui/houses/               Your houses screen
+  ui/workspace/            the workspace: header, mode bar and one sheet per tab
   scene/RoomScene.kt       the 3D room (SceneView), materials, tap-to-select
-  model/                   Room / Item / Shape, and the sample living room
+  model/                   Room / Item / Shape, the living room, the bathroom, sun maths
   ui/theme/Tokens.kt       design tokens (colours, type, radius, spacing)
   ui/components/           glass panels, buttons, Lucide icons
 design/                    tokens.json and tokens.css from the design canvas

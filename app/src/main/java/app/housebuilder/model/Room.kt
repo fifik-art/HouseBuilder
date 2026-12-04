@@ -4,12 +4,17 @@ package app.housebuilder.model
  * A room is a list of selectable [Item]s, each built from simple [Shape]s.
  *
  * Coordinates are metres. SceneView/Filament is Y-up: x runs along the room's width,
- * y is height above the finished floor, z runs from the back wall (negative) to the
- * front (positive, towards the default camera).
+ * y is height above the finished floor, z runs from the back wall (negative, north) to the
+ * front (positive, south, towards the default camera).
  */
-enum class Finish { Plaster, Oak, OakLight, Fabric, Stone, Dark, Leaf, Ground }
+enum class Finish {
+    Plaster, Oak, OakLight, Fabric, Stone, Dark, Leaf, Ground,
+    Ceramic, Chrome, Glass, Mirror, PipeCold, PipeHot, PipeDrain,
+    /** A lamp shade: plaster when off, warm glow when the lamp is on. */
+    Lamp,
+}
 
-enum class ItemKind { Floor, Wall, Furniture, Decor }
+enum class ItemKind { Floor, Wall, Furniture, Decor, Fixture, Light, Point, Pipe }
 
 sealed interface Shape {
     val finish: Finish
@@ -62,3 +67,6 @@ fun block(x0: Float, y0: Float, z0: Float, x1: Float, y1: Float, z1: Float, fini
     sx = kotlin.math.abs(x1 - x0), sy = kotlin.math.abs(y1 - y0), sz = kotlin.math.abs(z1 - z0),
     finish = finish,
 )
+
+/** Metres with two decimals, the way the designs show every measurement. */
+fun m(v: Float): String = "%.2f".format(v)
