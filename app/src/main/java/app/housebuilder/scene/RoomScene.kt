@@ -64,9 +64,9 @@ fun RoomScene(
     selectedId: String?,
     onSelect: (String?) -> Unit,
     modifier: Modifier = Modifier,
-    wallColor: Color? = null,
-    floorColor: Color? = null,
     look: SceneLook = SceneLook(),
+    /** Size of the plan in metres; sets how far back the camera starts. */
+    frameSize: Float = 6f,
 ) {
     val engine = rememberEngine()
     val modelLoader = rememberModelLoader(engine)
@@ -101,7 +101,10 @@ fun RoomScene(
         isOpaque = false,
         autoCenterContent = false,
         cameraNode = rememberCameraNode(engine) {
-            position = Position(x = 5.2f, y = 6.4f, z = 7.4f)
+            // Same three-quarter view as the designs, pulled back to fit the plan.
+            val distance = kotlin.math.max(frameSize, 5f) * 1.25f + 3f
+            val k = distance / 11.15f
+            position = Position(x = 5.2f * k, y = 6.4f * k, z = 7.4f * k)
             lookAt(Position(x = 0f, y = 0.4f, z = 0f))
         },
         mainLightNode = rememberMainLightNode(engine) {
@@ -144,23 +147,22 @@ fun RoomScene(
         }
         val glow: MaterialInstance = remember(materialLoader) { materialLoader.createUnlitColorInstance(Color.White) }
         val lampOn: MaterialInstance = remember(materialLoader) { materialLoader.createUnlitColorInstance(WARM) }
-        val wall: MaterialInstance? = remember(materialLoader, wallColor) {
-            wallColor?.let { materialLoader.createColorInstance(it, roughness = 0.95f) }
-        }
-        val floor: MaterialInstance? = remember(materialLoader, floorColor) {
-            floorColor?.let { materialLoader.createColorInstance(it, roughness = 0.8f) }
+        // One material per paint or floor colour the user picked, made once and reused.
+        val tinted = remember(materialLoader) { HashMap<Long, MaterialInstance>() }
+        fun tint(argb: Long): MaterialInstance = tinted.getOrPut(argb) {
+            materialLoader.createColorInstance(Color(argb), roughness = 0.9f)
         }
 
         room.items.forEach { item ->
             val selected = item.id == selectedId
-            val casts = item.kind != ItemKind.Decor || item.id == "plant"
+            val casts = item.kind != ItemKind.Decor && item.kind != ItemKind.Opening
             item.shapes.forEachIndexed { index, shape ->
                 key(item.id, index) {
                     val material = when {
                         selected -> glow
                         shape.finish == Finish.Lamp && item.id in look.lamps -> lampOn
-                        item.kind == ItemKind.Wall && shape.finish == Finish.Plaster && wall != null -> wall
-                        item.kind == ItemKind.Floor && floor != null -> floor
+                        item.tint != null && item.kind == ItemKind.Wall && shape.finish == Finish.Plaster -> tint(item.tint)
+                        item.tint != null && item.kind == ItemKind.Floor -> tint(item.tint)
                         else -> finishes.getValue(shape.finish)
                     }
                     when (shape) {

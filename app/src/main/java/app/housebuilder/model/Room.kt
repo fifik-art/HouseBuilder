@@ -14,7 +14,7 @@ enum class Finish {
     Lamp,
 }
 
-enum class ItemKind { Floor, Wall, Furniture, Decor, Fixture, Light, Point, Pipe }
+enum class ItemKind { Floor, Wall, Opening, Furniture, Decor, Fixture, Light, Point, Pipe }
 
 sealed interface Shape {
     val finish: Finish
@@ -48,6 +48,8 @@ data class Item(
     val sizeLabel: String,
     val shapes: List<Shape>,
     val selectable: Boolean = true,
+    /** Paint or floor colour chosen by the user (ARGB); null keeps the shape's own finish. */
+    val tint: Long? = null,
 )
 
 data class Room(

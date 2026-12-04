@@ -24,14 +24,13 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -40,8 +39,10 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import app.housebuilder.model.SampleBathroom
-import app.housebuilder.model.SampleRoom
+import app.housebuilder.model.Category
+import app.housebuilder.model.House
+import app.housebuilder.model.HouseGeometry
+import app.housebuilder.model.Level
 import app.housebuilder.model.Sun
 import app.housebuilder.scene.RoomScene
 import app.housebuilder.scene.SceneLook
@@ -53,6 +54,7 @@ import app.housebuilder.ui.components.glass
 import app.housebuilder.ui.theme.HB
 import app.housebuilder.ui.theme.HBType
 import kotlinx.coroutines.delay
+import kotlin.math.max
 import kotlin.math.sin
 
 /** The workspace modes from the design's mode bar. */
@@ -65,73 +67,136 @@ enum class Mode(val label: String, val icon: Icon) {
     Sun("Sun", Icon.Sun),
 }
 
-/** Everything the tabs change, kept here so it survives switching between them. */
-class WorkspaceState {
+/** What a tap in 3D picked, decoded from the scene item id (see HouseGeometry). */
+sealed interface Pick {
+    data class Floor(val roomId: String) : Pick
+    data class Wall(val roomId: String, val edge: Int) : Pick
+    data class Opening(val roomId: String, val openingId: String) : Pick
+    data class Piece(val pieceId: String) : Pick
+
+    companion object {
+        fun of(id: String?): Pick? {
+            val p = id?.split(":") ?: return null
+            return when (p.firstOrNull()) {
+                "floor" -> p.getOrNull(1)?.let { Floor(it) }
+                "wall" -> if (p.size >= 3) p[2].toIntOrNull()?.let { Wall(p[1], it) } else null
+                "opening" -> if (p.size >= 3) Opening(p[1], p[2]) else null
+                "piece" -> p.getOrNull(1)?.let { Piece(it) }
+                else -> null
+            }
+        }
+    }
+}
+
+/** Everything the workspace edits. Every change goes through [edit], which saves and records undo. */
+class WorkspaceState(initial: House, private val persist: (House) -> Unit) {
+    var house by mutableStateOf(initial)
+        private set
+    private val history = ArrayDeque<House>()
+    var canUndo by mutableStateOf(false)
+        private set
+
+    var levelId by mutableStateOf(initial.levels.first().id)
+    val level: Level get() = house.level(levelId)
+
     var mode by mutableStateOf(Mode.Build)
     var selectedId by mutableStateOf<String?>(null)
+    val pick: Pick? get() = Pick.of(selectedId)
 
-    var sofaWidth by mutableFloatStateOf(2.2f)
-    var sofaDepth by mutableFloatStateOf(0.95f)
+    /** The room the Furnish and Finish tabs work in: the last room tapped, else the first. */
+    var focusRoomId by mutableStateOf<String?>(null)
+    val focusRoom get() = level.room(focusRoomId) ?: level.rooms.firstOrNull()
 
-    var wallPaint by mutableIntStateOf(0)
-    var floorFinish by mutableIntStateOf(0)
+    var cutaway by mutableStateOf(true)
+    var addingRoom by mutableStateOf(false)
+    var catalogCategory by mutableStateOf(Category.Seating)
 
-    var showPlumbing by mutableStateOf(false)
-
+    var showPipes by mutableStateOf(false)
     var night by mutableStateOf(false)
-    var livingLampOn by mutableStateOf(true)
-    var diningLampOn by mutableStateOf(true)
-
     var season by mutableStateOf(Sun.Season.Summer)
     var hourIndex by mutableIntStateOf(3)
     var playing by mutableStateOf(false)
+
+    fun edit(change: (House) -> House) {
+        history.addLast(house)
+        while (history.size > 60) history.removeFirst()
+        house = change(house).copy(updatedAt = System.currentTimeMillis())
+        canUndo = true
+        persist(house)
+    }
+
+    fun editLevel(change: (Level) -> Level) = edit { h -> h.withLevel(change(h.level(levelId))) }
+
+    fun undo() {
+        val previous = history.removeLastOrNull() ?: return
+        house = previous
+        canUndo = history.isNotEmpty()
+        if (house.levels.none { it.id == levelId }) levelId = house.levels.first().id
+        if (selectedId != null && !exists(selectedId)) selectedId = null
+        persist(house)
+    }
+
+    fun select(id: String?) {
+        selectedId = id
+        when (val p = Pick.of(id)) {
+            is Pick.Floor -> focusRoomId = p.roomId
+            is Pick.Wall -> focusRoomId = p.roomId
+            is Pick.Opening -> focusRoomId = p.roomId
+            else -> Unit
+        }
+    }
+
+    private fun exists(id: String?): Boolean = when (val p = Pick.of(id)) {
+        is Pick.Floor -> level.room(p.roomId) != null
+        is Pick.Wall -> level.room(p.roomId) != null
+        is Pick.Opening -> level.room(p.roomId)?.opening(p.openingId) != null
+        is Pick.Piece -> level.piece(p.pieceId) != null
+        null -> false
+    }
 }
 
 @Composable
-fun Workspace(onBack: () -> Unit) {
-    val state = remember { WorkspaceState() }
-    var lastMode by rememberSaveable { mutableStateOf(Mode.Build) }
-    LaunchedEffect(Unit) { state.mode = lastMode }
-
-    BackHandler(onBack = onBack)
-
-    // Pick something sensible to show selected when a tab opens.
+fun Workspace(house: House, onSave: (House) -> Unit, onBack: () -> Unit) {
+    val state = remember(house.id) { WorkspaceState(house, onSave) }
+    BackHandler {
+        when {
+            state.addingRoom -> state.addingRoom = false
+            state.selectedId != null -> state.selectedId = null
+            else -> onBack()
+        }
+    }
     LaunchedEffect(state.mode) {
-        lastMode = state.mode
         state.playing = false
-        state.selectedId = when (state.mode) {
-            Mode.Furnish -> "sofa"
-            else -> null
-        }
+        state.addingRoom = false
+        if (state.mode != Mode.Build && state.mode != Mode.Furnish) state.selectedId = null
     }
 
-    val room = remember(state.mode, state.sofaWidth, state.sofaDepth, state.showPlumbing) {
-        when (state.mode) {
-            Mode.Plumbing -> SampleBathroom.bathroom(plumbing = state.showPlumbing)
-            Mode.Electrics -> SampleRoom.livingRoom(state.sofaWidth, state.sofaDepth, withElectrics = true)
-            else -> SampleRoom.livingRoom(state.sofaWidth, state.sofaDepth)
-        }
+    val level = state.level
+    val plumbingView = state.mode == Mode.Plumbing && state.showPipes
+    val built = remember(level, state.cutaway, plumbingView) {
+        HouseGeometry.build(level, cutaway = state.cutaway, plumbing = plumbingView, hideFurniture = plumbingView)
     }
-
-    val look = sceneLook(state)
-    val livingRoom = state.mode != Mode.Plumbing
+    val frame = remember(state.house.id) {
+        val first = HouseGeometry.build(state.house.levels.first())
+        max(first.room.width, first.room.depth)
+    }
+    val night = state.mode == Mode.Electrics && state.night
 
     Box(
         Modifier
             .fillMaxSize()
             .background(
-                if (state.mode == Mode.Electrics && state.night) Brush.linearGradient(listOf(Color(0xFF2A2C33), Color(0xFF15161A)))
+                if (night) Brush.linearGradient(listOf(Color(0xFF2A2C33), Color(0xFF15161A)))
                 else Brush.linearGradient(listOf(HB.BgLight, Color(0xFFF2F2F0), Color(0xFFE1E1DF), HB.BgShade)),
             ),
     ) {
         RoomScene(
-            room = room,
+            room = built.room,
             selectedId = state.selectedId,
-            onSelect = { state.selectedId = it },
+            onSelect = { state.select(it) },
             modifier = Modifier.fillMaxSize(),
-            wallColor = if (livingRoom) Paints.walls[state.wallPaint].color.takeIf { state.wallPaint != 0 } else null,
-            floorColor = if (livingRoom) Paints.floors[state.floorFinish].color.takeIf { state.floorFinish != 0 } else null,
-            look = look,
+            look = sceneLook(state, built.lamps),
+            frameSize = frame,
         )
 
         Column(
@@ -140,11 +205,7 @@ fun Workspace(onBack: () -> Unit) {
                 .windowInsetsPadding(WindowInsets.safeDrawing)
                 .padding(horizontal = HB.S3, vertical = HB.S2),
         ) {
-            Header(
-                title = "Maple St.",
-                subtitle = "${room.name} · ${room.areaLabel}",
-                onMenu = onBack,
-            )
+            Header(state, onMenu = onBack)
             Spacer(Modifier.height(HB.S3))
             ModeBar(state.mode, onSelect = { state.mode = it })
             Spacer(Modifier.weight(1f))
@@ -154,18 +215,17 @@ fun Workspace(onBack: () -> Unit) {
                 label = "sheet",
             ) { mode ->
                 when (mode) {
-                    Mode.Build -> BuildSheet(state, room)
-                    Mode.Furnish -> FurnishSheet(state, room)
+                    Mode.Build -> BuildSheet(state, built)
+                    Mode.Furnish -> FurnishSheet(state)
                     Mode.Finish -> FinishSheet(state)
                     Mode.Plumbing -> PlumbingSheet(state)
-                    Mode.Electrics -> ElectricsSheet(state, room)
+                    Mode.Electrics -> ElectricsSheet(state)
                     Mode.Sun -> SunSheet(state)
                 }
             }
         }
     }
 
-    // "Play the day" steps through the hours.
     LaunchedEffect(state.playing, state.season) {
         if (!state.playing) return@LaunchedEffect
         state.hourIndex = 0
@@ -179,10 +239,12 @@ fun Workspace(onBack: () -> Unit) {
 }
 
 /** The lighting for the current tab: the real sun in Sun, night with lamps in Electrics. */
-private fun sceneLook(state: WorkspaceState): SceneLook = when {
+private fun sceneLook(state: WorkspaceState, lamps: Map<String, Triple<Float, Float, Float>>): SceneLook = when {
     state.mode == Mode.Sun -> {
         val hour = state.season.hours[state.hourIndex.coerceIn(0, state.season.hours.lastIndex)]
-        val p = Sun.position(state.season, hour.toDouble())
+        val raw = Sun.position(state.season, hour.toDouble(), state.house.latitude)
+        // Turn the sky with the house: the scene's +z is the direction the front faces.
+        val p = raw.copy(azimuthDeg = (raw.azimuthDeg + (180.0 - state.house.frontFacing) + 360.0) % 360.0)
         val height = (sin(Math.toRadians(p.elevationDeg)) / sin(Math.toRadians(60.0))).coerceIn(0.0, 1.0).toFloat()
         val warmth = ((p.elevationDeg - 4.0) / 30.0).coerceIn(0.0, 1.0).toFloat()
         SceneLook(
@@ -198,29 +260,30 @@ private fun sceneLook(state: WorkspaceState): SceneLook = when {
         sunColor = Color(0xFF9FB3D6),
         fillIntensity = 0f,
         skyScale = 0.04f,
-        lamps = buildMap {
-            SampleRoom.lampSpots.forEach { spot ->
-                val on = if (spot.itemId == "pendant_living") state.livingLampOn else state.diningLampOn
-                if (on) put(spot.itemId, Triple(spot.x, spot.y, spot.z))
-            }
-        },
+        lamps = lamps,
     )
     else -> SceneLook()
 }
 
 @Composable
-private fun Header(title: String, subtitle: String, onMenu: () -> Unit) {
+private fun Header(state: WorkspaceState, onMenu: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().padding(horizontal = HB.S1),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         IconButton(Icon.Menu, "Your houses", onClick = onMenu)
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            BasicText(title, style = HBType.Title)
-            BasicText(subtitle, style = HBType.Caption)
+        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
+            BasicText(state.house.name, style = HBType.Title, maxLines = 1)
+            val rooms = state.level.rooms
+            BasicText(
+                if (rooms.isEmpty()) state.level.name else "${state.level.name} · ${rooms.size} room${if (rooms.size > 1) "s" else ""} · ${"%.0f".format(rooms.sumOf { it.area.toDouble() })} m²",
+                style = HBType.Caption, maxLines = 1,
+            )
         }
-        IconButton(Icon.Share, "Share this house", onClick = {})
+        Box(Modifier.alpha(if (state.canUndo) 1f else 0.4f)) {
+            IconButton(Icon.Undo, "Undo", onClick = { state.undo() })
+        }
     }
 }
 
