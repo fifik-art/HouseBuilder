@@ -3,18 +3,21 @@
 Plan, furnish and finish a house in 3D on your phone. Android first (Kotlin, Jetpack Compose,
 [SceneView](https://github.com/sceneview/sceneview) on Google Filament).
 
-What works today:
+What works today (everything is saved on the phone, and every change can be undone):
 
-* **Your houses** → open a house (the menu button or Back returns).
-* **Build:** orbit, zoom and tap any wall or piece of furniture; it glows and a sheet shows its size.
-* **Furnish:** 2-, 3- and 4-seat presets or custom width and depth; the sofa resizes live in 3D.
-* **Finish:** eight wall paints and four floor finishes, applied live.
-* **Plumbing:** a bathroom with shower, toilet, vanity and bath; switch to the plumbing layer to
-  see hot and cold supply, drains and the soil stack.
-* **Electrics:** sockets, switches and pendants; **Night** turns the daylight off and the two
-  switches light the room with warm lamps.
-* **Sun:** real sun positions for Bratislava (48° N), summer or winter, hour by hour or
-  "play the day"; the shadows move through the room.
+* **Your houses:** a floor-plan thumbnail of each saved house; start a new one, rename or delete.
+* **Build:** add rectangular or L-shaped rooms, resize and move them, add levels. Tap a wall to add
+  doors and windows that cut real openings; set width, position, door height and window type
+  (standard, to the floor, full height, high). Cut-away or full walls.
+* **Furnish:** a catalogue of 24 pieces (sofas, tables, beds, kitchen, bathroom, lights, stairs…).
+  Tap a piece to move it in 10 cm steps, turn it, resize it within its range, duplicate or delete it.
+* **Finish:** eight wall paints and four floors, per room.
+* **Plumbing:** lists the fixtures on the level and what each needs; **Show pipes** draws the cold,
+  hot and drain runs to each fixture.
+* **Electrics:** switch every light on or off; **Night preview** turns daylight off so only the
+  lamps that are on light the house.
+* **Sun:** real sun positions for your location and the way the front of the house faces, summer
+  or winter, hour by hour or "play the day".
 
 See [docs/HANDOFF.md](docs/HANDOFF.md) for the full design and build plan.
 
@@ -39,7 +42,8 @@ app/src/main/java/app/housebuilder/
   ui/houses/               Your houses screen
   ui/workspace/            the workspace: header, mode bar and one sheet per tab
   scene/RoomScene.kt       the 3D room (SceneView), materials, tap-to-select
-  model/                   Room / Item / Shape, the living room, the bathroom, sun maths
+  model/                   House / Level / RoomPlan, furniture catalogue, 3D geometry, sun maths
+  data/HouseRepository.kt  saving houses as JSON, and the sample houses
   ui/theme/Tokens.kt       design tokens (colours, type, radius, spacing)
   ui/components/           glass panels, buttons, Lucide icons
 design/                    tokens.json and tokens.css from the design canvas
